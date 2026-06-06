@@ -159,15 +159,3 @@ class SteamReviewCollector:
         
         return all_files
 
-
-if __name__ == "__main__":
-    collector = SteamReviewCollector()
-    
-    all_review_files = collector.collect_all_games(reviews_per_game=2000)
-    
-    print("\n" + "="*50)
-    print("COLLECTION COMPLETE")
-    print(f"Files saved: {len(all_review_files)}")
-    for file in all_review_files:
-        print(f"  - {file}")
-    print("="*50)

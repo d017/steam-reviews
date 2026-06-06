@@ -4,6 +4,7 @@ venv/
 .env/
 
 data/raw/
+reports/
 
 __pycache__/
 *.pyc
