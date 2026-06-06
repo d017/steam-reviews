@@ -6,6 +6,8 @@ venv/
 data/raw/
 reports/
 
+.streamlit/secrets.toml
+
 __pycache__/
 *.pyc
 *.pyo
