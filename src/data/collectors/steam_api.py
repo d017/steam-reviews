@@ -2,6 +2,7 @@ import requests
 import time
 import logging
 from pathlib import Path
+import yaml
 from typing import List, Dict, Optional
 from datetime import datetime
 
@@ -33,27 +34,28 @@ class SteamReview(BaseModel):
         return v.strip()
 
 
+
 class SteamReviewCollector:
     def __init__(self, output_dir: str = "data/raw/steam_api"):
         self.base_url = "https://store.steampowered.com/appreviews"
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         
-        self.games = {
-            1086940: "Baldur's Gate 3",
-            1091500: "Cyberpunk 2077",
-            730: "Counter-Strike 2",
-            1174180: "Red Dead Redemption 2",
-            1938090: "Call of Duty: Modern Warfare III",
-            1817070: "Palworld",
-            1623660: "Hogwarts Legacy"
-        }
+        config_path = Path(__file__).parent.parent.parent.parent / "config" / "games.yaml"
+        
+        with open(config_path, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        self.games = {}
+        for game in config['games']:
+            if game.get('active', True):
+                self.games[game['app_id']] = game['name']
         
         self.session = requests.Session()
         self.session.headers.update({
             'User-Agent': 'Mozilla/5.0 (compatible; SteamReviewCollector/1.0)'
-        })
-
+        })        
+        
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=10),
@@ -74,7 +76,8 @@ class SteamReviewCollector:
         response.raise_for_status()
         return response.json()
 
-    def collect_game_reviews(self, app_id: int, game_name: str, max_reviews: int = 5000) -> List[SteamReview]:
+    def collect_game_reviews(self, app_id: int, game_name: str,
+     max_reviews: int = 5000, api_call_limit=50) -> List[SteamReview]:
         collected_reviews = []
         cursor = "*"
         api_calls = 0
@@ -117,7 +120,7 @@ class SteamReviewCollector:
                 if not cursor or cursor == '*':
                     break
                 
-                if api_calls >= 20:
+                if api_calls >= api_call_limit:
                     logger.info(f"Reached API call limit for {game_name}")
                     break
                 
