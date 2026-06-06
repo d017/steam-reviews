@@ -15,3 +15,9 @@ pip install -r requirements.txt
 ```bash
 python3 scripts/collect_data.py
 ```
+
+## Train model
+
+```bash
+python3 scripts/train_model.py
+```
