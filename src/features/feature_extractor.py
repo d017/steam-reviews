@@ -1,9 +1,11 @@
 import pandas as pd
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 from sklearn.model_selection import train_test_split
 import joblib
 from pathlib import Path
+
+from src.preprocessing.text_cleaner import NEGATION_WORDS
 
 class FeatureExtractor:
     def __init__(self, max_features: int = 5000):
@@ -11,7 +13,7 @@ class FeatureExtractor:
         self.vectorizer = TfidfVectorizer(
             max_features=max_features,
             ngram_range=(1, 2),
-            stop_words='english'
+            stop_words=sorted(ENGLISH_STOP_WORDS - NEGATION_WORDS)
         )
     
     def prepare_data(self, df: pd.DataFrame, test_size: float = 0.2):

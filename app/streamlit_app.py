@@ -31,13 +31,7 @@ def load_or_train_model():
         
         data_dir = project_root / "data" / "raw" / "steam_api"
         cleaner = TextCleaner()
-        all_dfs = []
-        for csv_file in data_dir.glob("*.csv"):
-            df = cleaner.load_and_clean(csv_file)
-            all_dfs.append(df)
-        
-        import pandas as pd
-        df = pd.concat(all_dfs, ignore_index=True)
+        df = cleaner.load_and_clean_all(list(data_dir.glob("*.csv")))
         
         extractor = FeatureExtractor(max_features=5000)
         X_train, X_test, y_train, y_test = extractor.prepare_data(df)

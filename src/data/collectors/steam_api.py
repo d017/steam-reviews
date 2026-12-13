@@ -77,15 +77,17 @@ class SteamReviewCollector:
         return response.json()
 
     def collect_game_reviews(self, app_id: int, game_name: str,
-     max_reviews: int = 5000, api_call_limit=50) -> List[SteamReview]:
+     max_reviews: int = 5000, api_call_limit=50, max_failures: int = 3) -> List[SteamReview]:
         collected_reviews = []
         cursor = "*"
         api_calls = 0
+        failures = 0
         
         while len(collected_reviews) < max_reviews:
             try:
                 data = self.fetch_reviews_batch(app_id, cursor)
                 api_calls += 1
+                failures = 0
                 
                 if not data.get('success'):
                     logger.error(f"API error for {game_name}: {data.get('error')}")
@@ -127,9 +129,14 @@ class SteamReviewCollector:
                 time.sleep(0.5)
                 
             except requests.RequestException as e:
-                logger.error(f"Request failed for {game_name}: {e}")
+                failures += 1
+                logger.error(f"Request failed for {game_name} ({failures}/{max_failures}): {e}")
+
+                if failures >= max_failures:
+                    logger.error(f"Too many failed requests for {game_name}, stopping this game")
+                    break
+
                 time.sleep(5)
-                continue
         
         return collected_reviews
 

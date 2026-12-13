@@ -4,10 +4,19 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
-import pandas as pd
 from src.preprocessing.text_cleaner import TextCleaner
 from src.features.feature_extractor import FeatureExtractor
 from src.models.train_model import ModelTrainer
+
+def print_result(title, result):
+    print(f"\n  {title}")
+    print(f"    ACCURACY: {result['accuracy']:.4f}")
+    for label, class_metrics in result['classes'].items():
+        print(f"    {label.upper()} ({class_metrics['support']} reviews)")
+        for metric in ('precision', 'recall', 'f1'):
+            print(f"      {metric.upper()}: {class_metrics[metric]:.4f}")
+    if 'auc' in result:
+        print(f"    AUC: {result['auc']:.4f}")
 
 def main():
     print("=" * 50)
@@ -23,14 +32,7 @@ def main():
     
     print("\n[1/4] Loading and cleaning data")
     cleaner = TextCleaner()
-    all_dfs = []
-    
-    for csv_file in csv_files:
-        print(f"  Processing: {csv_file.name}")
-        df = cleaner.load_and_clean(csv_file)
-        all_dfs.append(df)
-    
-    df_combined = pd.concat(all_dfs, ignore_index=True)
+    df_combined = cleaner.load_and_clean_all(csv_files)
     print(f"  Total cleaned reviews: {len(df_combined)}")
     
     print("\n[2/4] Extracting features")
@@ -48,13 +50,13 @@ def main():
     trainer.save_model(models_dir / "classifier.pkl")
     
     print("\n[4/4] Evaluating model")
-    metrics = trainer.evaluate(X_test_features, y_test)
+    results = trainer.evaluate(X_test_features, y_test)
     
     print("\n" + "=" * 50)
     print("Results")
     print("=" * 50)
-    for metric, value in metrics.items():
-        print(f"  {metric.upper()}: {value:.4f}")
+    print_result("Model", results['model'])
+    print_result("Baseline (always predicts the most common class)", results['baseline'])
     print("=" * 50)
     
     print(f"\nModel saved to: {models_dir / 'classifier.pkl'}")

@@ -4,7 +4,6 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
-import pandas as pd
 import joblib
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -25,13 +24,7 @@ def main():
     print("Loading test data")
     cleaner = TextCleaner()
     extractor = FeatureExtractor()
-    
-    all_dfs = []
-    for csv_file in list(data_dir.glob("*.csv")):
-        df = cleaner.load_and_clean(csv_file)
-        all_dfs.append(df)
-    
-    df = pd.concat(all_dfs, ignore_index=True)
+    df = cleaner.load_and_clean_all(list(data_dir.glob("*.csv")))
     _, X_test, _, y_test = extractor.prepare_data(df)
     X_test_features = vectorizer.transform(X_test)
     
