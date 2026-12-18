@@ -1,3 +1,4 @@
+import json
 import requests
 import time
 import logging
@@ -7,7 +8,7 @@ from typing import List, Dict, Optional
 from datetime import datetime
 
 import pandas as pd
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import RetryError, retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 from pydantic import BaseModel, validator
 from dotenv import load_dotenv
 
@@ -37,7 +38,7 @@ class SteamReview(BaseModel):
 
 class SteamReviewCollector:
     def __init__(self, output_dir: str = "data/raw/steam_api"):
-        self.base_url = "https://store.steampowered.com/appreviews"
+        self.base_url = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/"
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         
@@ -62,19 +63,22 @@ class SteamReviewCollector:
         retry=retry_if_exception_type(requests.RequestException)
     )
     def fetch_reviews_batch(self, app_id: int, cursor: str = "*") -> Dict:
+        # the WebAPI takes all options inside one JSON object, with numbers for its enum values
         params = {
-            "json": 1,
-            "language": "english",
-            "num_per_page": 100,
-            "cursor": cursor,
-            "filter": "recent",
-            "review_type": "all",
-            "purchase_type": "steam"
+            "input_json": json.dumps({
+                "appid": app_id,
+                "filter": 1,
+                "languages": ["english"],
+                "num_per_page": 100,
+                "cursor": cursor,
+                "review_type": 0,
+                "purchase_type": 0
+            })
         }
-        
-        response = self.session.get(f"{self.base_url}/{app_id}", params=params, timeout=30)
+
+        response = self.session.get(self.base_url, params=params, timeout=30)
         response.raise_for_status()
-        return response.json()
+        return response.json()['response']
 
     def collect_game_reviews(self, app_id: int, game_name: str,
      max_reviews: int = 5000, api_call_limit=50, max_failures: int = 3) -> List[SteamReview]:
@@ -89,8 +93,8 @@ class SteamReviewCollector:
                 api_calls += 1
                 failures = 0
                 
-                if not data.get('success'):
-                    logger.error(f"API error for {game_name}: {data.get('error')}")
+                if 'reviews' not in data:
+                    logger.error(f"Steam returned no reviews data for {game_name}")
                     break
                 
                 raw_reviews = data.get('reviews', [])
@@ -104,7 +108,8 @@ class SteamReviewCollector:
                         review = SteamReview(
                             review_text=raw_review.get('review', ''),
                             is_positive=raw_review.get('voted_up', False),
-                            votes_helpful=raw_review.get('votes_helpful', 0),
+                            # called votes_up by the WebAPI; the CSV column keeps its old name
+                            votes_helpful=raw_review.get('votes_up', 0),
                             votes_funny=raw_review.get('votes_funny', 0),
                             author_id=raw_review.get('author', {}).get('steamid', ''),
                             timestamp_created=raw_review.get('timestamp_created', 0),
@@ -128,9 +133,11 @@ class SteamReviewCollector:
                 
                 time.sleep(0.5)
                 
-            except requests.RequestException as e:
+            # after its own retries, tenacity raises RetryError, which is not a RequestException
+            except (RetryError, requests.RequestException) as e:
                 failures += 1
-                logger.error(f"Request failed for {game_name} ({failures}/{max_failures}): {e}")
+                cause = e.last_attempt.exception() if isinstance(e, RetryError) else e
+                logger.error(f"Request failed for {game_name} ({failures}/{max_failures}): {cause}")
 
                 if failures >= max_failures:
                     logger.error(f"Too many failed requests for {game_name}, stopping this game")
@@ -160,6 +167,10 @@ class SteamReviewCollector:
             
             reviews = self.collect_game_reviews(app_id, game_name, max_reviews=reviews_per_game)
             
+            if not reviews and not all_files:
+                logger.error(f"Nothing was collected for {game_name}, stopping collection")
+                break
+
             if reviews:
                 saved_file = self.save_reviews(reviews, game_name)
                 all_files.append(saved_file)

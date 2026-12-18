@@ -30,8 +30,12 @@ def load_or_train_model():
         collector.collect_all_games(reviews_per_game=500)
         
         data_dir = project_root / "data" / "raw" / "steam_api"
+        csv_files = list(data_dir.glob("*.csv"))
+        if not csv_files:
+            raise RuntimeError("There is no trained model with this app and Steam returned no reviews to train one.")
+
         cleaner = TextCleaner()
-        df = cleaner.load_and_clean_all(list(data_dir.glob("*.csv")))
+        df = cleaner.load_and_clean_all(csv_files)
         
         extractor = FeatureExtractor(max_features=5000)
         X_train, X_test, y_train, y_test = extractor.prepare_data(df)
@@ -49,7 +53,11 @@ def load_or_train_model():
 st.set_page_config(page_title="Steam reviews classificator")
 st.title("Steam reviews classificator")
 
-vectorizer, model, cleaner = load_or_train_model()
+try:
+    vectorizer, model, cleaner = load_or_train_model()
+except RuntimeError as e:
+    st.error(str(e))
+    st.stop()
 
 review = st.text_area("Enter your review:")
 
